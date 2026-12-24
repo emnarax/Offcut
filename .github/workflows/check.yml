@@ -1,0 +1,39 @@
+name: Simulator check
+on:
+  push:
+    branches: [build-app]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile for the simulator
+        run: |
+          xcodebuild -project Offcut.xcodeproj -scheme Offcut -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u; exit 1; }
+      - name: Open every screen
+        run: |
+          mkdir -p shots
+          ID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Offcut.app
+          DATA=$(xcrun simctl get_app_container "$ID" app.offcut.editor data)
+          SIMCTL_CHILD_OFFCUT_SCREEN=sheet xcrun simctl launch "$ID" app.offcut.editor
+          for i in $(seq 1 60); do [ -f "$DATA/Documents/check.txt" ] && break; sleep 5; done
+          cp "$DATA/Documents/check.txt" "$DATA/Documents/sheet.png" shots/ || true
+          for s in home main layers crop adjust filters effects retouch reshape cutout draw curves colors canvas frame stickers export; do
+            xcrun simctl terminate "$ID" app.offcut.editor || true
+            SIMCTL_CHILD_OFFCUT_SCREEN=$s xcrun simctl launch "$ID" app.offcut.editor
+            sleep 9
+            xcrun simctl spawn "$ID" launchctl list | grep -q app.offcut.editor && echo "$s running" >> shots/alive.txt || echo "$s CRASHED" >> shots/alive.txt
+            xcrun simctl io "$ID" screenshot "shots/$s.png"
+          done
+          cat shots/alive.txt; cat shots/check.txt || true
+          cp ~/Library/Logs/DiagnosticReports/Offcut* shots/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots

@@ -96,6 +96,11 @@ struct HomeView: View {
             Button("Delete", role: .destructive) { if let d = doomed { library.delete(d) }; doomed = nil }
         }
         .alert(item: $notice) { Alert(title: Text($0.text)) }
+        #if DEBUG
+        .task {
+            if SelfCheck.screen == "sheet" { SelfCheck.contactSheet() } else if let e = SelfCheck.openIfAsked(library) { editor = e }
+        }
+        #endif
     }
 
     private func tile(_ t: String, _ s: String) -> some View {
