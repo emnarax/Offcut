@@ -1,7 +1,5 @@
 name: Simulator check
 on:
-  push:
-    branches: [build-app]
   workflow_dispatch:
 jobs:
   check:

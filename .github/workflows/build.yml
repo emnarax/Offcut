@@ -1,6 +1,5 @@
 name: Build iPhone app
 on:
-  push:
   workflow_dispatch:
 jobs:
   build:
