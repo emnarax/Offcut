@@ -22,6 +22,8 @@ final class CanvasMetalView: MTKView, MTKViewDelegate, UIGestureRecognizerDelega
     private var dragging = false
     private var painting = false
     private var multi = false
+    private var finger = Vec.zero
+    private var holding: Task<Void, Never>?
 
     init(editor: Editor) {
         self.editor = editor
@@ -93,6 +95,8 @@ final class CanvasMetalView: MTKView, MTKViewDelegate, UIGestureRecognizerDelega
         if let s = editor.session, let (p, c, r) = buffer(s, start) {
             painting = true
             s.down(p, canvas: c, radius: r); setNeedsDisplay()
+            finger = start
+            if s.repeats { keepHolding() }
         }
     }
 
@@ -100,6 +104,7 @@ final class CanvasMetalView: MTKView, MTKViewDelegate, UIGestureRecognizerDelega
         guard !multi, let t = touches.first else { return }
         let p = point(t)
         if painting, let s = editor.session {
+            finger = p
             for c in event?.coalescedTouches(for: t) ?? [t] {
                 if let (b, canvas, r) = buffer(s, point(c)) { s.move(b, canvas: canvas, radius: r) }
             }
@@ -157,6 +162,17 @@ final class CanvasMetalView: MTKView, MTKViewDelegate, UIGestureRecognizerDelega
         editor.session?.cancelStroke(); painting = false; multi = false
         if dragging { finishDrag() }
         setNeedsDisplay()
+    }
+
+    private func keepHolding() {
+        holding?.cancel()
+        holding = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(33))
+                guard let self, self.painting, !Task.isCancelled, let s = self.editor.session, let (p, _, r) = self.buffer(s, self.finger) else { return }
+                s.hold(p, radius: r); self.setNeedsDisplay()
+            }
+        }
     }
 
     private func finishDrag() {

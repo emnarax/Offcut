@@ -44,8 +44,18 @@ extension CIImage {
 private func solid(_ c: RGBA) -> CIImage { CIImage(color: CIColor(red: c.r, green: c.g, blue: c.b, alpha: c.a)) }
 
 /// Endless opaque noise, one value per pixel.
-private let noise: CIImage = (ciFilter("CIRandomGenerator", nil) ?? CIImage.empty())
-    .matrix(a: [0, 0, 0, 0], bias: [0, 0, 0, 1])
+/// The generator's colours are divided by its random alpha, which skews them bright, so only the
+/// alpha is used: once for red and blue, and from another spot for green.
+private let noise: CIImage = {
+    let raw = ciFilter("CIRandomGenerator", nil) ?? CIImage.empty(), z: [CGFloat] = [0, 0, 0, 0], a: [CGFloat] = [0, 0, 0, 1]
+    let one = raw.matrix(r: a, g: z, b: a, a: z, bias: [0, 0, 0, 1])
+    let two = raw.transformed(by: CGAffineTransform(translationX: 83, y: 47)).matrix(r: z, g: a, b: z, a: z, bias: [0, 0, 0, 1])
+    return one.ci("CIMaximumCompositing", ["inputBackgroundImage": two])
+}()
+let greyNoise: CIImage = {
+    let a: [CGFloat] = [0, 0, 0, 1]
+    return (ciFilter("CIRandomGenerator", nil) ?? CIImage.empty()).matrix(r: a, g: a, b: a, a: [0, 0, 0, 0], bias: a)
+}()
 
 private func gradient(_ a: CGPoint, _ b: CGPoint, _ ca: RGBA, _ cb: RGBA) -> CIImage {
     ciFilter("CISmoothLinearGradient", nil, [
@@ -92,7 +102,7 @@ enum Effects {
             out = blur.masked(by: up.over(down).cropped(to: ext), over: img)
 
         // Art
-        case "comic": out = img.dissolved(to: img.ci("CIComicEffect").cropped(to: ext), 0.35 + Double(k) * 0.65)
+        case "comic": out = img.dissolved(to: wide.ci("CIComicEffect").cropped(to: ext), 0.35 + Double(k) * 0.65)
         case "sketch":
             let grey = img.ci("CIPhotoEffectMono")
             let soft = grey.ci("CIColorInvert").clampedToExtent().ci("CIGaussianBlur", ["inputRadius": (0.002 + k * 0.014) * U]).cropped(to: ext)
@@ -106,7 +116,7 @@ enum Effects {
             let flat = wide.ci("CIMorphologyMaximum", ["inputRadius": r]).ci("CIMorphologyMinimum", ["inputRadius": r * 2])
                 .ci("CIMorphologyMaximum", ["inputRadius": r]).ci("CIGaussianBlur", ["inputRadius": r * 0.35])
             out = flat.ci("CIUnsharpMask", ["inputRadius": r * 2, "inputIntensity": 0.4 + d * 1.6])
-        case "pointillize": out = wide.ci("CIPointillize", ["inputRadius": max(1.5, (0.002 + k * 0.016) * U), "inputCenter": mid]).cropped(to: ext).over(solid(.white).cropped(to: ext))
+        case "pointillize": out = wide.ci("CIPointillize", ["inputRadius": max(1.5, (0.002 + k * 0.016) * U), "inputCenter": mid]).cropped(to: ext).over(img)
         case "crystal": out = wide.ci("CICrystallize", ["inputRadius": max(1.5, (0.003 + k * 0.035) * U), "inputCenter": mid])
         case "halftone": out = wide.ci("CIDotScreen", ["inputCenter": mid, "inputAngle": ang + 0.6, "inputWidth": max(2, (0.004 + k * 0.022) * U), "inputSharpness": 0.4 + d * 0.6])
         case "cmyk": out = wide.ci("CICMYKHalftone", ["inputCenter": mid, "inputAngle": ang, "inputWidth": max(2, (0.003 + k * 0.016) * U), "inputSharpness": 0.4 + d * 0.6, "inputGCR": 1.0, "inputUCR": 0.5])
@@ -146,9 +156,9 @@ enum Effects {
         case "vortex": out = wide.ci("CIVortexDistortion", ["inputCenter": cv, "inputRadius": (0.1 + d * 0.6) * U, "inputAngle": k * 200])
         case "glass":
             let s = (0.004 + d * 0.03) * U
-            let tex = noise.samplingLinear().transformed(by: CGAffineTransform(scaleX: s, y: s)).ci("CIGaussianBlur", ["inputRadius": s * 0.5])
-                .ci("CIColorControls", ["inputContrast": 1.8])
-            out = wide.ci("CIDisplacementDistortion", ["inputDisplacementImage": tex.cropped(to: ext.insetBy(dx: -4, dy: -4)), "inputScale": k * U * 0.12])
+            let tex = noise.samplingLinear().transformed(by: CGAffineTransform(scaleX: s, y: s)).ci("CIGaussianBlur", ["inputRadius": s * 1.1])
+                .ci("CIColorControls", ["inputContrast": 2.6])
+            out = wide.ci("CIDisplacementDistortion", ["inputDisplacementImage": tex.cropped(to: ext.insetBy(dx: -4, dy: -4)), "inputScale": k * U * 0.09])
         case "mirror":
             let x = ext.minX + ext.width * (0.25 + d * 0.5), side = img.cropped(to: CGRect(x: ext.minX, y: ext.minY, width: x - ext.minX, height: ext.height))
             let flip = CGAffineTransform(scaleX: -1, y: 1).concatenating(CGAffineTransform(translationX: 2 * x, y: 0))

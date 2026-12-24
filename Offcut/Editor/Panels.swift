@@ -57,6 +57,11 @@ struct ToolPanel: View {
             }
         }
         .padding(.top, 10)
+        .onAppear {
+            // Open on the group that is already in use.
+            if let f = FilterPreset.find(editor.target?.filter) { group = f.group }
+            if let e = EffectInfo.find(editor.target?.effect?.id) { fxGroup = e.group }
+        }
     }
 
     // MARK: Crop

@@ -86,6 +86,13 @@ final class PixelSession {
         if let warper { live.upload(warper.move(to: p, kind: warp, radius: r, strength: strength)) } else if let engine { live.upload(engine.move(to: p)) }
     }
 
+    /// Grow, shrink, twist and restore keep working while the finger rests in one place.
+    var repeats: Bool { mode == .warp && warp != .push }
+    func hold(_ p: Vec, radius r: Double) {
+        guard working, repeats, let warper else { return }
+        live.upload(warper.move(to: p, kind: warp, radius: r, strength: strength))
+    }
+
     func up(_ p: Vec, polygon: [Vec]) {
         fingertip = nil
         if mode == .mask {

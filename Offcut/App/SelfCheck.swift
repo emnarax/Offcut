@@ -61,7 +61,21 @@ enum SelfCheck {
             let ring = (0..<60).map { i in Vec(w * (0.5 + 0.2 * cos(Double(i) / 60 * 2 * .pi)), h * (0.8 + 0.12 * sin(Double(i) / 60 * 2 * .pi))) }
             x.down(ring[0], canvas: ring[0], radius: 10); x.up(ring[59], polygon: ring)
         } else {
-            if s == "reshape" { x.warp = .grow }
+            if s == "reshape" {
+                for (k, p) in [(WarpKind.grow, Vec(0.5, 0.8)), (.shrink, Vec(0.2, 0.72)), (.twist, Vec(0.62, 0.5))] {
+                    x.warp = k
+                    let q = Vec(p.x * w, p.y * h)
+                    x.down(q, canvas: q, radius: w * 0.2); for _ in 0..<25 { x.hold(q, radius: w * 0.2) }; x.up(q, polygon: [])
+                }
+                e.redraw(); return
+            }
+            if s == "retouch" {
+                for p in [Vec(0.72, 0.08), Vec(0.2, 0.72)] {
+                    let q = Vec(p.x * w, p.y * h)
+                    x.down(q, canvas: q, radius: w * 0.135); x.up(q, polygon: [])
+                }
+                e.redraw(); return
+            }
             for row in 0..<3 {
                 let y = h * (0.3 + 0.2 * Double(row))
                 if s == "draw" { x.kind = [.neon, .rainbow, .stars][row] }

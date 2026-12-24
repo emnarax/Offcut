@@ -333,6 +333,20 @@ final class StrokeEngine {
         let pts = (0..<n).map { rim[$0 * rim.count / n] }
 
         let size = Double(max(r.width, r.height))
+        // What the hole would look like filled smoothly from its rim. A source that strays far from
+        // this holds some other object, so it scores worse than plain texture.
+        var inside: [(Int, Int)] = []
+        let stride = max(1, Int((Double(r.width * r.height) / 160).squareRoot()))
+        for y in Swift.stride(from: r.y0, to: r.y1, by: stride) { for x in Swift.stride(from: r.x0, to: r.x1, by: stride) where covered(x, y) { inside.append((x, y)) } }
+        let expect = inside.map { q -> SIMD4<Float> in
+            var acc = SIMD4<Float>(repeating: 0), ws: Float = 0
+            for p in pts {
+                let ex = Float(p.0 - q.0), ey = Float(p.1 - q.1), wt = 1 / (ex * ex + ey * ey + 1)
+                acc += old.at(p.0, p.1) * wt; ws += wt
+            }
+            return acc / ws
+        }
+
         var best = (0, 0), bestCost = Float.infinity
         for ring in [1.05, 1.4, 1.9, 2.6] { for k in 0..<20 {
             let a = Double(k) / 20 * 2 * .pi
@@ -343,6 +357,9 @@ final class StrokeEngine {
                 let d = old.at(x + dx, y + dy) - old.at(x, y)
                 cost += (d * d).sum()
             }
+            var stray: Float = 0
+            for (i, q) in inside.enumerated() { let d = old.at(q.0 + dx, q.1 + dy) - expect[i]; stray += (d * d).sum() }
+            cost = cost / Float(n) + 0.6 * stray / Float(max(1, inside.count))
             cost *= Float(1 + ring * 0.08)
             if cost < bestCost { bestCost = cost; best = (dx, dy) }
         } }
@@ -437,8 +454,8 @@ final class WarpEngine {
             var m = SIMD2<Float>.zero       // where to look, relative to here
             switch kind {
             case .push: m = SIMD2(-Float(d.x), -Float(d.y)) * w * min(1, k * 1.2)
-            case .grow: m = SIMD2(-dx, -dy) * w * 0.05 * k
-            case .shrink: m = SIMD2(dx, dy) * w * 0.05 * k
+            case .grow: m = SIMD2(-dx, -dy) * w * 0.06 * k
+            case .shrink: m = SIMD2(dx, dy) * w * 0.06 * k
             case .twist: m = SIMD2(dy, -dx) * w * 0.08 * k
             case .restore: field[j * gw + i] = old[j * gw + i] * (1 - w * 0.25 * k); continue
             }

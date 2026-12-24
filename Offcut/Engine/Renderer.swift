@@ -118,14 +118,17 @@ final class Renderer {
 
     private func place(_ img: CIImage, _ l: Layer, _ doc: Document, _ k: Double) -> CIImage {
         // `look` returns an image whose nominal size maps to the layer's size; its centre is the layer's centre.
-        let n = size(l.content), d = density(l, k)
-        let s = l.scale * k / d
-        let t = CGAffineTransform(translationX: -n.x * d / 2, y: -n.y * d / 2)
-            .concatenating(CGAffineTransform(scaleX: l.flipX ? -s : s, y: l.flipY ? -s : s))
+        let n = size(l.content), p = Self.pixels(n, density(l, k))
+        let sx = l.scale * k * n.x / p.x, sy = l.scale * k * n.y / p.y
+        let t = CGAffineTransform(translationX: -p.x / 2, y: -p.y / 2)
+            .concatenating(CGAffineTransform(scaleX: l.flipX ? -sx : sx, y: l.flipY ? -sy : sy))
             .concatenating(CGAffineTransform(rotationAngle: -l.rotation))
             .concatenating(CGAffineTransform(translationX: l.center.x * k, y: (doc.size.y - l.center.y) * k))
         return img.transformed(by: t)
     }
+
+    /// Working size in whole pixels. A fractional edge would be half transparent and smear into blurs.
+    private static func pixels(_ n: Vec, _ d: Double) -> Vec { Vec(max(1, (n.x * d).rounded()), max(1, (n.y * d).rounded())) }
 
     /// Source pixels per layer unit. Photos step down by powers of two; text and shapes are drawn to fit.
     private func density(_ l: Layer, _ k: Double) -> Double {
@@ -152,7 +155,7 @@ final class Renderer {
     private func build(_ l: Layer, _ level: Int, live: Live?) -> CIImage { build(l, 1 / Double(level), live: live) }
 
     private func build(_ l: Layer, _ d: Double, live: Live?) -> CIImage {
-        let n = size(l.content), rect = CGRect(x: 0, y: 0, width: n.x * d, height: n.y * d)
+        let n = Self.pixels(size(l.content), d), rect = CGRect(x: 0, y: 0, width: n.x, height: n.y)
         func fit(_ i: CIImage) -> CIImage {
             let e = i.extent
             if e.isEmpty || e.isInfinite { return i }
@@ -219,9 +222,8 @@ final class Renderer {
             img = shade.ci("CISourceAtopCompositing", ["inputBackgroundImage": img])
         }
         if a[.grain] > 0 {
-            let s = max(1, U / 1500), g = a[.grain] * 0.55
-            let grey = (ciFilter("CIRandomGenerator", nil) ?? CIImage.empty())
-                .matrix(r: [1, 0, 0, 0], g: [1, 0, 0, 0], b: [1, 0, 0, 0], a: [0, 0, 0, 0], bias: [0, 0, 0, 1])
+            let s = max(1, U / 1500), g = a[.grain] * 0.4
+            let grey = greyNoise
                 .ci("CIColorControls", ["inputContrast": g])
                 .transformed(by: CGAffineTransform(scaleX: s, y: s)).cropped(to: e)
             img = grey.ci("CISourceInCompositing", ["inputBackgroundImage": img]).ci("CIOverlayBlendMode", ["inputBackgroundImage": img])
